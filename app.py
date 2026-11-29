@@ -13,11 +13,16 @@ from flask import (
 
 from database.db import (
     create_user,
-    get_db,
     get_user_by_email,
     init_db,
     seed_db,
     verify_user,
+)
+from database.queries import (
+    get_category_breakdown,
+    get_recent_transactions,
+    get_summary_stats,
+    get_user_by_id,
 )
 
 app = Flask(__name__)
@@ -75,62 +80,30 @@ def _start_session(user):
     session["user_name"] = user["name"]
 
 
-def _sample_profile_data():
-    """Hardcoded profile context for the Step 4 design.
+def _initials(name):
+    """Return up to two uppercase initials from name."""
+    return "".join(word[0] for word in name.split()[:2]).upper()
 
-    Step 5 replaces this with real DB queries. Totals are derived from
-    the rows so the stats, bars and table can never disagree.
-    """
-    user = {
-        "name": "Demo User",
-        "email": "demo@spendly.com",
-        "member_since": "January 2026",
-    }
-    transactions = [  # mirrors the seed_db() sample expenses
-        {"date": "2026-11-25", "description": "Dinner out",
-         "category": "Food", "amount": 22.40},
-        {"date": "2026-11-20", "description": None,
-         "category": "Other", "amount": 9.99},
-        {"date": "2026-11-15", "description": "New shoes",
-         "category": "Shopping", "amount": 75.25},
-        {"date": "2026-11-12", "description": "Movie tickets",
-         "category": "Entertainment", "amount": 18.99},
-        {"date": "2026-11-08", "description": "Pharmacy",
-         "category": "Health", "amount": 30.00},
-        {"date": "2026-11-05", "description": "Electricity bill",
-         "category": "Bills", "amount": 120.00},
-        {"date": "2026-11-03", "description": "Metro card top-up",
-         "category": "Transport", "amount": 12.00},
-        {"date": "2026-11-01", "description": "Groceries",
-         "category": "Food", "amount": 45.50},
-    ]
 
-    totals = {}
-    for txn in transactions:
-        totals[txn["category"]] = totals.get(txn["category"], 0) + txn["amount"]
-    categories = sorted(
-        (
-            {"name": name, "slug": name.lower(), "amount": round(amount, 2)}
-            for name, amount in totals.items()
-        ),
-        key=lambda cat: cat["amount"],
-        reverse=True,
-    )
+# ==== BEGIN SECTION: TRANSACTIONS (subagent 1) ====
+def _profile_transactions(user_id):
+    """Recent transactions for the profile table."""
+    return get_recent_transactions(user_id)
+# ==== END SECTION: TRANSACTIONS ====
 
-    user["initials"] = "".join(
-        word[0] for word in user["name"].split()[:2]
-    ).upper()
-    stats = {
-        "total_spent": round(sum(t["amount"] for t in transactions), 2),
-        "transaction_count": len(transactions),
-        "top_category": categories[0]["name"] if categories else "—",
-    }
-    return {
-        "user": user,
-        "stats": stats,
-        "transactions": transactions,
-        "categories": categories,
-    }
+
+# ==== BEGIN SECTION: STATS (subagent 2) ====
+def _profile_stats(user_id):
+    """Summary stats for the profile stat cards."""
+    return get_summary_stats(user_id)
+# ==== END SECTION: STATS ====
+
+
+# ==== BEGIN SECTION: CATEGORIES (subagent 3) ====
+def _profile_categories(user_id):
+    """Per-category totals for the profile breakdown."""
+    return get_category_breakdown(user_id)
+# ==== END SECTION: CATEGORIES ====
 
 
 # ------------------------------------------------------------------ #
@@ -201,9 +174,23 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    if not session.get("user_id"):
+    user_id = session.get("user_id")
+    if not user_id:
         return redirect(url_for("login"))
-    return render_template("profile.html", **_sample_profile_data())
+
+    user = get_user_by_id(user_id)
+    if user is None:  # account removed while the session was still alive
+        session.clear()
+        return redirect(url_for("login"))
+
+    user["initials"] = _initials(user["name"])
+    return render_template(
+        "profile.html",
+        user=user,
+        stats=_profile_stats(user_id),
+        transactions=_profile_transactions(user_id),
+        categories=_profile_categories(user_id),
+    )
 
 
 @app.route("/terms")
