@@ -11,7 +11,8 @@ Spendly is a lightweight personal expense tracker built with Flask and SQLite.
 spendly/
 ├── app.py              # All routes — single file, no blueprints
 ├── database/
-│   └── db.py           # SQLite helpers: get_db(), init_db(), seed_db()
+│   ├── db.py           # Connection, schema, seed, auth helpers
+│   └── queries.py      # Read-only query helpers for pages (no Flask imports)
 ├── templates/
 │   ├── base.html       # Shared layout — all templates must extend this
 │   └── *.html          # One template per page
@@ -27,7 +28,7 @@ spendly/
 
 **Where things belong:**
 - New routes → `app.py` only, no blueprints
-- DB logic → `database/db.py` only, never inline in routes
+- DB logic → `database/db.py` (connection, schema, seed, auth writes) or `database/queries.py` (read-only page queries), never inline in routes
 - New pages → new `.html` file extending `base.html`
 - Page-specific styles → new `.css` file, not inline `<style>` tags
 
@@ -99,7 +100,7 @@ pytest -s
 | `GET /login` | Implemented — renders `login.html`; redirects to `/profile` if already logged in |
 | `POST /login` | Implemented — verifies via `verify_user()`, sets `session` (`user_id`, `user_name`), redirects to `/profile`; 401 on bad credentials |
 | `GET /logout` | Implemented — clears session, flashes, redirects to `/` |
-| `GET /profile` | Implemented — renders `profile.html` with hardcoded data (DB wiring in Step 5); redirects to `/login` if logged out |
+| `GET /profile` | Implemented — renders `profile.html` with the session user's live DB data; redirects to `/login` if logged out, or clears the session and redirects if the user no longer exists |
 | `GET /expenses/add` | Stub — Step 7 |
 | `GET /expenses/<id>/edit` | Stub — Step 8 |
 | `GET /expenses/<id>/delete` | Stub — Step 9 |
@@ -115,7 +116,8 @@ pytest -s
 - **Never put DB logic in route functions** — it belongs in `database/db.py`
 - **Never install new packages** mid-feature without flagging it — keep `requirements.txt` in sync
 - **Never use JS frameworks** — the frontend is intentionally vanilla
-- **`database/db.py` helpers so far:** `get_db()`, `init_db()`, `seed_db()`, `get_user_by_email()`, `create_user()`, `verify_user()` — do not assume others exist until the step that implements them
+- **`database/db.py` helpers so far:** `get_db()`, `init_db()`, `seed_db()`, `get_user_by_email()`, `create_user()`, `verify_user()`
+- **`database/queries.py` helpers so far:** `get_user_by_id()`, `get_recent_transactions()`, `get_summary_stats()`, `get_category_breakdown()` — do not assume others exist until the step that implements them
 - **Auth state lives in `session`** — `session["user_id"]` and `session["user_name"]` only; check `session.get("user_id")` for logged-in status
 - **FK enforcement is manual** — SQLite foreign keys are off by default; `get_db()` must run `PRAGMA foreign_keys = ON` on every connection
 - The app runs on **port 5001**, not the Flask default 5000 — don't change this

@@ -14,19 +14,6 @@ PROFILE_CSS = ROOT / "static" / "css" / "profile.css"
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
 
-@pytest.fixture
-def user(app):
-    """Create the login user; each test starts with an empty database."""
-    return db.create_user(NAME, EMAIL, PASSWORD)
-
-
-@pytest.fixture
-def logged_in(client, user):
-    resp = client.post("/login", data={"email": EMAIL, "password": PASSWORD})
-    assert resp.status_code == 302
-    return client
-
-
 def get_profile(client):
     resp = client.get("/profile")
     assert resp.status_code == 200
@@ -63,23 +50,59 @@ def test_summary_stats_present(logged_in):
     assert html.count('class="stat-card"') == 3
     for label in ("Total spent", "Transactions", "Top category"):
         assert label in html
-    assert "₹334.13" in html
-    assert ">Bills<" in html
 
 
-def test_transaction_table_has_rows(logged_in):
+def test_member_since_comes_from_created_at(logged_in, demo_user):
+    conn = db.get_db()
+    try:
+        conn.execute(
+            "UPDATE users SET created_at = ? WHERE id = ?",
+            ("2026-01-15 10:00:00", demo_user),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert "Member since January 2026" in get_profile(logged_in)
+
+
+def test_user_without_expenses_sees_empty_state(logged_in):
     html = get_profile(logged_in)
 
-    assert html.count('class="txn-row"') >= 3
-    assert 'class="cat-badge cat-food"' in html
-    assert "<td>—</td>" in html  # empty description placeholder
+    assert "₹0.00" in html
+    assert "No transactions yet." in html
+    assert "No spending to break down yet." in html
+    assert 'class="txn-row"' not in html
+    assert 'class="cat-row"' not in html
 
 
-def test_category_breakdown_has_categories(logged_in):
-    html = get_profile(logged_in)
+def test_profile_shows_logged_in_user_not_demo(client):
+    db.create_user("Asha Rao", "asha@example.com", "password123")
+    client.post(
+        "/login", data={"email": "asha@example.com", "password": "password123"}
+    )
+    html = get_profile(client)
 
-    assert html.count('class="cat-row"') >= 3
-    assert '<progress class="cat-bar cat-bills" value="120.0" max="334.13"' in html
+    assert "Asha Rao" in html
+    assert "asha@example.com" in html
+    assert ">AR<" in html
+    assert "demo@spendly.com" not in html
+
+
+def test_deleted_user_session_redirects_to_login(logged_in, demo_user):
+    conn = db.get_db()
+    try:
+        conn.execute("DELETE FROM users WHERE id = ?", (demo_user,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    resp = logged_in.get("/profile")
+
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/login")
+    with logged_in.session_transaction() as sess:
+        assert "user_id" not in sess
 
 
 def test_navbar_shows_logged_in_state_with_profile_link(logged_in):
