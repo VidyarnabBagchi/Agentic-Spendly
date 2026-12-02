@@ -8,6 +8,8 @@
 
 {% block content %}
 
+{% set is_filtered = start_date or end_date %}
+
 <section class="profile-page">
 
     <div class="profile-card">
@@ -18,6 +20,40 @@
             <p class="profile-meta">Member since {{ user.member_since }}</p>
         </div>
     </div>
+
+    <form class="filter-bar" method="get" action="{{ url_for('profile') }}" aria-label="Filter by date">
+        <div class="filter-fields">
+            <label class="filter-field">
+                <span class="filter-label">From</span>
+                <input class="filter-input" type="date" name="start_date" value="{{ form_start or '' }}">
+            </label>
+            <label class="filter-field">
+                <span class="filter-label">To</span>
+                <input class="filter-input" type="date" name="end_date" value="{{ form_end or '' }}">
+            </label>
+            <div class="filter-actions">
+                <button type="submit" class="btn-primary">Apply</button>
+                <a class="btn-ghost" href="{{ url_for('profile') }}">Clear</a>
+            </div>
+        </div>
+        <nav class="filter-presets" aria-label="Quick ranges">
+            {% for p in presets %}
+            {% set active = p.start == start_date and p.end == end_date %}
+            <a class="preset-link{% if active %} is-active{% endif %}"
+               href="{{ url_for('profile', start_date=p.start, end_date=p.end) }}"
+               {% if active %}aria-current="true"{% endif %}>{{ p.label }}</a>
+            {% endfor %}
+        </nav>
+        {% if filter_error %}
+        <p class="filter-error" role="alert">{{ filter_error }}</p>
+        {% endif %}
+        <p class="filter-range">
+            {% if start_date and end_date %}Showing {{ start_date }} to {{ end_date }}
+            {% elif start_date %}Showing from {{ start_date }}
+            {% elif end_date %}Showing until {{ end_date }}
+            {% else %}Showing all time{% endif %}
+        </p>
+    </form>
 
     <div class="profile-stats">
         <div class="stat-card">
@@ -58,7 +94,7 @@
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="4" class="empty-state">No transactions yet.</td>
+                            <td colspan="4" class="empty-state">{{ "No transactions in this date range." if is_filtered else "No transactions yet." }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -82,7 +118,7 @@
                 {% endfor %}
             </ul>
             {% else %}
-            <p class="empty-state">No spending to break down yet.</p>
+            <p class="empty-state">{{ "No spending in this date range." if is_filtered else "No spending to break down yet." }}</p>
             {% endif %}
         </div>
 
