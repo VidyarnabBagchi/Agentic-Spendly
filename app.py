@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from datetime import date, datetime, timedelta
 
 from flask import (
     Flask,
@@ -36,6 +37,7 @@ with app.app_context():
 
 DUPLICATE_EMAIL_MSG = "An account with that email already exists."
 INVALID_LOGIN_MSG = "Invalid email or password."
+FILTER_ORDER_ERROR = "Start date must be on or before end date."
 
 
 # ------------------------------------------------------------------ #
@@ -85,24 +87,73 @@ def _initials(name):
     return "".join(word[0] for word in name.split()[:2]).upper()
 
 
+def _parse_date_arg(value):
+    """Return value as a normalised YYYY-MM-DD string, or None if invalid.
+
+    Normalising (e.g. 2026-1-5 -> 2026-01-05) keeps SQLite's text
+    comparison of dates correct.
+    """
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date().isoformat()
+    except (ValueError, TypeError):
+        return None
+
+
+def _date_presets(today):
+    """Return quick-range presets as [{label, start, end}] relative to today."""
+    return [
+        {
+            "label": "This month",
+            "start": today.replace(day=1).isoformat(),
+            "end": today.isoformat(),
+        },
+        {
+            "label": "Last 30 days",
+            "start": (today - timedelta(days=29)).isoformat(),
+            "end": today.isoformat(),
+        },
+        {"label": "All time", "start": None, "end": None},
+    ]
+
+
+def _resolve_date_filter(args):
+    """Parse start_date/end_date from query args.
+
+    Returns (start, end, form_start, form_end, error). start/end are the
+    range to apply (both None when start > end); form_start/form_end are
+    the parsed values to pre-fill the inputs with.
+    """
+    form_start = _parse_date_arg(args.get("start_date"))
+    form_end = _parse_date_arg(args.get("end_date"))
+    if form_start and form_end and form_start > form_end:
+        return None, None, form_start, form_end, FILTER_ORDER_ERROR
+    return form_start, form_end, form_start, form_end, None
+
+
 # ==== BEGIN SECTION: TRANSACTIONS (subagent 1) ====
-def _profile_transactions(user_id):
+def _profile_transactions(user_id, start_date=None, end_date=None):
     """Recent transactions for the profile table."""
-    return get_recent_transactions(user_id)
+    return get_recent_transactions(
+        user_id, start_date=start_date, end_date=end_date
+    )
 # ==== END SECTION: TRANSACTIONS ====
 
 
 # ==== BEGIN SECTION: STATS (subagent 2) ====
-def _profile_stats(user_id):
+def _profile_stats(user_id, start_date=None, end_date=None):
     """Summary stats for the profile stat cards."""
-    return get_summary_stats(user_id)
+    return get_summary_stats(
+        user_id, start_date=start_date, end_date=end_date
+    )
 # ==== END SECTION: STATS ====
 
 
 # ==== BEGIN SECTION: CATEGORIES (subagent 3) ====
-def _profile_categories(user_id):
+def _profile_categories(user_id, start_date=None, end_date=None):
     """Per-category totals for the profile breakdown."""
-    return get_category_breakdown(user_id)
+    return get_category_breakdown(
+        user_id, start_date=start_date, end_date=end_date
+    )
 # ==== END SECTION: CATEGORIES ====
 
 
@@ -184,12 +235,22 @@ def profile():
         return redirect(url_for("login"))
 
     user["initials"] = _initials(user["name"])
+    # Bad filter input is a user error: re-render (200) rather than abort().
+    start_date, end_date, form_start, form_end, filter_error = (
+        _resolve_date_filter(request.args)
+    )
     return render_template(
         "profile.html",
         user=user,
-        stats=_profile_stats(user_id),
-        transactions=_profile_transactions(user_id),
-        categories=_profile_categories(user_id),
+        stats=_profile_stats(user_id, start_date, end_date),
+        transactions=_profile_transactions(user_id, start_date, end_date),
+        categories=_profile_categories(user_id, start_date, end_date),
+        start_date=start_date,
+        end_date=end_date,
+        form_start=form_start,
+        form_end=form_end,
+        filter_error=filter_error,
+        presets=_date_presets(date.today()),
     )
 
 

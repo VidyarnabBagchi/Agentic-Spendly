@@ -100,7 +100,7 @@ pytest -s
 | `GET /login` | Implemented — renders `login.html`; redirects to `/profile` if already logged in |
 | `POST /login` | Implemented — verifies via `verify_user()`, sets `session` (`user_id`, `user_name`), redirects to `/profile`; 401 on bad credentials |
 | `GET /logout` | Implemented — clears session, flashes, redirects to `/` |
-| `GET /profile` | Implemented — renders `profile.html` with the session user's live DB data; redirects to `/login` if logged out, or clears the session and redirects if the user no longer exists |
+| `GET /profile` | Implemented — renders `profile.html` with the session user's live DB data; optional `?start_date=&end_date=` (YYYY-MM-DD, inclusive) filters stats, transactions and categories (invalid values ignored; start > end shows an inline error and all-time data); redirects to `/login` if logged out, or clears the session and redirects if the user no longer exists |
 | `GET /expenses/add` | Stub — Step 7 |
 | `GET /expenses/<id>/edit` | Stub — Step 8 |
 | `GET /expenses/<id>/delete` | Stub — Step 9 |

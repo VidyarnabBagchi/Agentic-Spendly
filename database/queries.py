@@ -7,6 +7,15 @@ from datetime import datetime
 
 from database.db import get_db
 
+# Fixed, fully parameterised optional date range. Bind with
+# _date_range_params(); a None bound leaves that side open.
+_DATE_RANGE_CLAUSE = " AND (? IS NULL OR date >= ?) AND (? IS NULL OR date <= ?)"
+
+
+def _date_range_params(start_date, end_date):
+    """Bind values for _DATE_RANGE_CLAUSE (inclusive bounds; None = open)."""
+    return (start_date, start_date, end_date, end_date)
+
 
 def get_user_by_id(user_id):
     """Return {id, name, email, member_since} for user_id, or None."""
@@ -32,8 +41,11 @@ def get_user_by_id(user_id):
 
 
 # ==== BEGIN SECTION: TRANSACTIONS (subagent 1) ====
-def get_recent_transactions(user_id, limit=10):
+def get_recent_transactions(user_id, limit=10, start_date=None, end_date=None):
     """Return up to `limit` of the user's expenses, newest first.
+
+    Optional inclusive start_date/end_date (validated YYYY-MM-DD or None)
+    limit rows to that range.
 
     Each item is {date, description, category, amount}; same-date rows are
     ordered by insertion (higher id first). Returns [] if there are none.
@@ -42,8 +54,9 @@ def get_recent_transactions(user_id, limit=10):
     try:
         rows = conn.execute(
             "SELECT date, description, category, amount FROM expenses "
-            "WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT ?",
-            (user_id, limit),
+            "WHERE user_id = ?" + _DATE_RANGE_CLAUSE +
+            " ORDER BY date DESC, id DESC LIMIT ?",
+            (user_id, *_date_range_params(start_date, end_date), limit),
         ).fetchall()
     finally:
         conn.close()
@@ -60,26 +73,31 @@ def get_recent_transactions(user_id, limit=10):
 
 
 # ==== BEGIN SECTION: STATS (subagent 2) ====
-def get_summary_stats(user_id):
+def get_summary_stats(user_id, start_date=None, end_date=None):
     """Return total spent, transaction count and top category.
+
+    Optional inclusive start_date/end_date (validated YYYY-MM-DD or None)
+    limit rows to that range.
 
     Returns {"total_spent": float (2dp), "transaction_count": int,
     "top_category": str}. A user with no expenses gets zeros and "—".
     Top-category ties break alphabetically (SUM DESC, category ASC),
     matching get_category_breakdown()'s ordering.
     """
+    params = (user_id, *_date_range_params(start_date, end_date))
     conn = get_db()
     try:
         totals = conn.execute(
             "SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS n "
-            "FROM expenses WHERE user_id = ?",
-            (user_id,),
+            "FROM expenses WHERE user_id = ?" + _DATE_RANGE_CLAUSE,
+            params,
         ).fetchone()
         top = conn.execute(
-            "SELECT category FROM expenses WHERE user_id = ? "
-            "GROUP BY category "
+            "SELECT category FROM expenses WHERE user_id = ?" +
+            _DATE_RANGE_CLAUSE +
+            " GROUP BY category "
             "ORDER BY SUM(amount) DESC, category ASC LIMIT 1",
-            (user_id,),
+            params,
         ).fetchone()
     finally:
         conn.close()
@@ -92,8 +110,11 @@ def get_summary_stats(user_id):
 
 
 # ==== BEGIN SECTION: CATEGORIES (subagent 3) ====
-def get_category_breakdown(user_id):
+def get_category_breakdown(user_id, start_date=None, end_date=None):
     """Return per-category totals, largest first.
+
+    Optional inclusive start_date/end_date (validated YYYY-MM-DD or None)
+    limit rows to that range.
 
     Each item is {name, slug, amount, pct}. Rows are ordered by amount DESC,
     then category name ASC (same tie-break as the top-category stat). pct is
@@ -105,9 +126,10 @@ def get_category_breakdown(user_id):
     try:
         rows = conn.execute(
             "SELECT category, SUM(amount) AS total FROM expenses "
-            "WHERE user_id = ? GROUP BY category "
+            "WHERE user_id = ?" + _DATE_RANGE_CLAUSE +
+            " GROUP BY category "
             "ORDER BY total DESC, category ASC",
-            (user_id,),
+            (user_id, *_date_range_params(start_date, end_date)),
         ).fetchall()
     finally:
         conn.close()

@@ -12,6 +12,7 @@
 }
 
 .profile-card,
+.filter-bar,
 .stat-card,
 .profile-panel {
     background: var(--paper-card);
@@ -60,6 +61,103 @@
 }
 
 .profile-meta {
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Date filter                                                         */
+/* ------------------------------------------------------------------ */
+
+.filter-bar {
+    display: grid;
+    gap: 0.9rem;
+    padding: 1.2rem 1.6rem;
+}
+
+.filter-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 1rem;
+}
+
+.filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.filter-label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.filter-input {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+}
+
+.filter-input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.filter-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.filter-actions .btn-primary,
+.filter-actions .btn-ghost {
+    padding: 0.55rem 1.1rem;
+    font-size: 0.9rem;
+}
+
+.filter-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.preset-link {
+    padding: 0.3rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--ink-soft);
+    font-size: 0.8rem;
+    text-decoration: none;
+}
+
+.preset-link:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+}
+
+.preset-link.is-active {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.filter-error {
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-sm);
+    background: var(--danger-light);
+    color: var(--danger);
+    font-size: 0.85rem;
+}
+
+.filter-range {
     font-size: 0.85rem;
     color: var(--ink-muted);
 }
@@ -259,4 +357,8 @@ td.txn-amount {
     .profile-card { padding: 1.5rem; gap: 1rem; }
     .profile-avatar { width: 56px; height: 56px; font-size: 1.4rem; }
     .profile-name { font-size: 1.6rem; }
+    .filter-bar { padding: 1rem; }
+    .filter-field,
+    .filter-actions { flex: 1 1 100%; }
+    .filter-input { width: 100%; }
 }
