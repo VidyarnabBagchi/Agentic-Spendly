@@ -1,0 +1,39 @@
+/* add_expense.css — Add-expense page only. Loaded after style.css. */
+
+/* ------------------------------------------------------------------ */
+/* Category select                                                     */
+/* ------------------------------------------------------------------ */
+
+.form-select {
+    cursor: pointer;
+    padding-right: 2rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Labels                                                              */
+/* ------------------------------------------------------------------ */
+
+.form-optional {
+    color: var(--ink-faint);
+    font-weight: 400;
+}
+
+/* ------------------------------------------------------------------ */
+/* Actions                                                             */
+/* ------------------------------------------------------------------ */
+
+.expense-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+
+.expense-actions .btn-primary {
+    flex: 1;
+    text-align: center;
+}
+
+.expense-actions .btn-ghost {
+    text-align: center;
+}

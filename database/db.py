@@ -98,6 +98,27 @@ def create_user(name, email, password):
         conn.close()
 
 
+def insert_expense(user_id, amount, category, expense_date, description=None):
+    """Insert one expense for user_id and return the new expense id.
+
+    Expects already-validated values; validation lives in the route layer.
+    """
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            "INSERT INTO expenses (user_id, amount, category, date, description) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (user_id, amount, category, expense_date, description),
+        )
+        conn.commit()
+        return cur.lastrowid
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def _month_date(day):
     """Return a YYYY-MM-DD date in the current month, never in the future."""
     today = date.today()

@@ -216,6 +216,16 @@
     margin-bottom: 1rem;
 }
 
+.panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.panel-header .panel-title { margin-bottom: 0; }
+
 .empty-state {
     color: var(--ink-muted);
     font-size: 0.9rem;

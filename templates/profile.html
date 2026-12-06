@@ -73,7 +73,10 @@
     <div class="profile-grid">
 
         <div class="profile-panel">
-            <h2 class="panel-title">Recent transactions</h2>
+            <div class="panel-header">
+                <h2 class="panel-title">Recent transactions</h2>
+                <a href="{{ url_for('add_expense') }}" class="btn-primary btn-sm">Add Expense</a>
+            </div>
             <div class="table-wrap">
                 <table class="txn-table">
                     <thead>

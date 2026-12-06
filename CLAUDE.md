@@ -20,6 +20,7 @@ spendly/
 │   ├── css/
 │   │   ├── style.css       # Global styles
 │   │   ├── landing.css     # Landing-page-only styles
+│   │   ├── add_expense.css # Add-expense-page-only styles
 │   │   └── profile.css     # Profile-page-only styles
 │   └── js/
 │       └── main.js         # Vanilla JS only
@@ -102,7 +103,8 @@ pytest -s
 | `GET /logout` | Implemented — clears session, flashes, redirects to `/` |
 | `GET /profile` | Implemented — renders `profile.html` with the session user's live DB data; optional `?start_date=&end_date=` (YYYY-MM-DD, inclusive) filters stats, transactions and categories (invalid values ignored; start > end shows an inline error and all-time data); redirects to `/login` if logged out, or clears the session and redirects if the user no longer exists |
 | `GET /analytics` | Implemented — renders `analytics.html` (coming-soon page; "Notify me" form is client-side only); redirects to `/login` if logged out |
-| `GET /expenses/add` | Stub — Step 7 |
+| `GET /expenses/add` | Implemented — renders `add_expense.html` (date defaults to today); redirects to `/login` if logged out, or clears the session and redirects if the user no longer exists |
+| `POST /expenses/add` | Implemented — validates amount (finite, > 0, rounded to 2dp), category (in `CATEGORIES`), date (YYYY-MM-DD), description (optional, ≤ 200 chars); inserts via `insert_expense()` for the session user, flashes "Expense added.", redirects to `/profile`; validation errors re-render the form (200) with values kept |
 | `GET /expenses/<id>/edit` | Stub — Step 8 |
 | `GET /expenses/<id>/delete` | Stub — Step 9 |
 
@@ -117,7 +119,7 @@ pytest -s
 - **Never put DB logic in route functions** — it belongs in `database/db.py`
 - **Never install new packages** mid-feature without flagging it — keep `requirements.txt` in sync
 - **Never use JS frameworks** — the frontend is intentionally vanilla
-- **`database/db.py` helpers so far:** `get_db()`, `init_db()`, `seed_db()`, `get_user_by_email()`, `create_user()`, `verify_user()`
+- **`database/db.py` helpers so far:** `get_db()`, `init_db()`, `seed_db()`, `get_user_by_email()`, `create_user()`, `verify_user()`, `insert_expense()`
 - **`database/queries.py` helpers so far:** `get_user_by_id()`, `get_recent_transactions()`, `get_summary_stats()`, `get_category_breakdown()` — do not assume others exist until the step that implements them
 - **Auth state lives in `session`** — `session["user_id"]` and `session["user_name"]` only; check `session.get("user_id")` for logged-in status
 - **FK enforcement is manual** — SQLite foreign keys are off by default; `get_db()` must run `PRAGMA foreign_keys = ON` on every connection

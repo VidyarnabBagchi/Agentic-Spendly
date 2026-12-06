@@ -342,6 +342,12 @@ a { color: inherit; text-decoration: none; }
     color: var(--ink);
 }
 
+/* Size modifier for .btn-primary / .btn-ghost */
+.btn-sm {
+    padding: 0.45rem 1rem;
+    font-size: 0.85rem;
+}
+
 /* ------------------------------------------------------------------ */
 /* Features section                                                    */
 /* ------------------------------------------------------------------ */
