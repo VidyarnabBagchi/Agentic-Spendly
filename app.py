@@ -1,3 +1,4 @@
+import math
 import os
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -13,9 +14,11 @@ from flask import (
 )
 
 from database.db import (
+    CATEGORIES,
     create_user,
     get_user_by_email,
     init_db,
+    insert_expense,
     seed_db,
     verify_user,
 )
@@ -29,6 +32,9 @@ from database.queries import (
 app = Flask(__name__)
 # Dev fallback only — set SECRET_KEY in the environment for real deployments.
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-key-change-me")
+# Explicit SameSite=Lax: cross-site POSTs (e.g. a forged add-expense form)
+# won't carry the session cookie. Partial CSRF defence until tokens exist.
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 with app.app_context():
     init_db()
@@ -38,6 +44,16 @@ with app.app_context():
 DUPLICATE_EMAIL_MSG = "An account with that email already exists."
 INVALID_LOGIN_MSG = "Invalid email or password."
 FILTER_ORDER_ERROR = "Start date must be on or before end date."
+AMOUNT_MAX = 10_000_000
+EXPENSE_AMOUNT_ERROR = (
+    f"Please enter an amount greater than 0 and at most ₹{AMOUNT_MAX:,}."
+)
+EXPENSE_CATEGORY_ERROR = "Please choose a valid category."
+EXPENSE_DATE_ERROR = "Please enter a valid date (YYYY-MM-DD)."
+DESCRIPTION_MAX = 200
+EXPENSE_DESC_ERROR = (
+    f"Description must be {DESCRIPTION_MAX} characters or fewer."
+)
 
 
 # ------------------------------------------------------------------ #
@@ -80,6 +96,21 @@ def _start_session(user):
     session.clear()  # drop any pre-login session data (anti-fixation)
     session["user_id"] = user["id"]
     session["user_name"] = user["name"]
+
+
+def _logged_in_user():
+    """Return the session user's row, or None if logged out.
+
+    If the session points at a user that no longer exists (account removed
+    mid-session), the session is cleared so the caller can redirect.
+    """
+    user_id = session.get("user_id")
+    if not user_id:
+        return None
+    user = get_user_by_id(user_id)
+    if user is None:
+        session.clear()
+    return user
 
 
 def _initials(name):
@@ -128,6 +159,65 @@ def _resolve_date_filter(args):
     if form_start and form_end and form_start > form_end:
         return None, None, form_start, form_end, FILTER_ORDER_ERROR
     return form_start, form_end, form_start, form_end, None
+
+
+def _parse_amount(raw):
+    """Return raw as a float rounded to 2dp, or None if invalid.
+
+    Rejects missing, non-numeric, non-finite (nan/inf) and non-positive
+    values, and values above AMOUNT_MAX. The > 0 check runs after
+    rounding so 0.001 is rejected.
+    """
+    try:
+        value = float(raw)
+    except (ValueError, TypeError):
+        return None
+    if not math.isfinite(value):
+        return None
+    value = round(value, 2)
+    return value if 0 < value <= AMOUNT_MAX else None
+
+
+def _validate_expense(form):
+    """Validate the add-expense form.
+
+    Returns (clean, error): clean is a dict of normalised values when
+    valid (error None), otherwise clean is None and error is the first
+    problem found, in field order.
+    """
+    amount = _parse_amount(form.get("amount", "").strip())
+    if amount is None:
+        return None, EXPENSE_AMOUNT_ERROR
+
+    category = form.get("category", "")
+    if category not in CATEGORIES:
+        return None, EXPENSE_CATEGORY_ERROR
+
+    expense_date = _parse_date_arg(form.get("date", "").strip())
+    if expense_date is None:
+        return None, EXPENSE_DATE_ERROR
+
+    description = form.get("description", "").strip() or None
+    if description and len(description) > DESCRIPTION_MAX:
+        return None, EXPENSE_DESC_ERROR
+
+    return {
+        "amount": amount,
+        "category": category,
+        "date": expense_date,
+        "description": description,
+    }, None
+
+
+def _render_expense_form(values, error=None):
+    """Render the add-expense form with sticky values and optional error."""
+    return render_template(
+        "add_expense.html",
+        categories=CATEGORIES,
+        description_max=DESCRIPTION_MAX,
+        values=values,
+        error=error,
+    )
 
 
 # ==== BEGIN SECTION: TRANSACTIONS (subagent 1) ====
@@ -225,15 +315,11 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    user_id = session.get("user_id")
-    if not user_id:
+    user = _logged_in_user()
+    if user is None:
         return redirect(url_for("login"))
 
-    user = get_user_by_id(user_id)
-    if user is None:  # account removed while the session was still alive
-        session.clear()
-        return redirect(url_for("login"))
-
+    user_id = user["id"]
     user["initials"] = _initials(user["name"])
     # Bad filter input is a user error: re-render (200) rather than abort().
     start_date, end_date, form_start, form_end, filter_error = (
@@ -254,6 +340,13 @@ def profile():
     )
 
 
+@app.route("/analytics")
+def analytics():
+    if not session.get("user_id"):
+        return redirect(url_for("login"))
+    return render_template("analytics.html")
+
+
 @app.route("/terms")
 def terms():
     return render_template("terms.html")
@@ -264,14 +357,36 @@ def privacy():
     return render_template("privacy.html")
 
 
-# ------------------------------------------------------------------ #
-# Placeholder routes — students will implement these                  #
-# ------------------------------------------------------------------ #
-
-@app.route("/expenses/add")
+@app.route("/expenses/add", methods=["GET", "POST"])
 def add_expense():
-    return "Add expense — coming in Step 7"
+    user = _logged_in_user()
+    if user is None:
+        return redirect(url_for("login"))
 
+    if request.method == "GET":
+        return _render_expense_form({"date": date.today().isoformat()})
+
+    # Bad input re-renders the form (200, per spec) instead of abort(),
+    # so the user keeps what they typed.
+    clean, error = _validate_expense(request.form)
+    if error:
+        # Plain dict of the raw submitted strings, for sticky fields.
+        return _render_expense_form(request.form.to_dict(), error)
+
+    insert_expense(
+        user["id"],
+        clean["amount"],
+        clean["category"],
+        clean["date"],
+        clean["description"],
+    )
+    flash("Expense added.", "success")
+    return redirect(url_for("profile"))
+
+
+# ------------------------------------------------------------------ #
+# Stub routes — Steps 8 and 9                                         #
+# ------------------------------------------------------------------ #
 
 @app.route("/expenses/<int:id>/edit")
 def edit_expense(id):
