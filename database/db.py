@@ -119,6 +119,31 @@ def insert_expense(user_id, amount, category, expense_date, description=None):
         conn.close()
 
 
+def update_expense(
+    expense_id, user_id, amount, category, expense_date, description=None
+):
+    """Update one of user_id's expenses; return True if a row matched.
+
+    Returns False if the expense does not exist or belongs to another user.
+    Expects already-validated values; validation lives in the route layer.
+    """
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            "UPDATE expenses "
+            "SET amount = ?, category = ?, date = ?, description = ? "
+            "WHERE id = ? AND user_id = ?",
+            (amount, category, expense_date, description, expense_id, user_id),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def _month_date(day):
     """Return a YYYY-MM-DD date in the current month, never in the future."""
     today = date.today()

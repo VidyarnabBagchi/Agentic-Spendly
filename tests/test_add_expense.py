@@ -377,13 +377,12 @@ class TestNavigation:
 
 
 # ------------------------------------------------------------------ #
-# Other expense routes remain stubs                                   #
+# The delete route remains a stub                                     #
 # ------------------------------------------------------------------ #
 
 class TestRemainingStubs:
-    @pytest.mark.parametrize("path", ["/expenses/1/edit", "/expenses/1/delete"])
-    def test_edit_delete_routes_still_stubs_do_not_insert_or_500(
-            self, logged_in, demo_user, path):
-        resp = logged_in.get(path)
+    def test_delete_route_still_stub_does_not_insert_or_500(
+            self, logged_in, demo_user):
+        resp = logged_in.get("/expenses/1/delete")
         assert resp.status_code < 500
         assert _count() == 0

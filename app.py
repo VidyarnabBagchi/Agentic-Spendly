@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 
 from flask import (
     Flask,
+    abort,
     flash,
     redirect,
     render_template,
@@ -20,10 +21,12 @@ from database.db import (
     init_db,
     insert_expense,
     seed_db,
+    update_expense,
     verify_user,
 )
 from database.queries import (
     get_category_breakdown,
+    get_expense_by_id,
     get_recent_transactions,
     get_summary_stats,
     get_user_by_id,
@@ -179,7 +182,7 @@ def _parse_amount(raw):
 
 
 def _validate_expense(form):
-    """Validate the add-expense form.
+    """Validate the add/edit expense form.
 
     Returns (clean, error): clean is a dict of normalised values when
     valid (error None), otherwise clean is None and error is the first
@@ -209,14 +212,15 @@ def _validate_expense(form):
     }, None
 
 
-def _render_expense_form(values, error=None):
-    """Render the add-expense form with sticky values and optional error."""
+def _render_expense_form(template, values, error=None, **context):
+    """Render an expense form with sticky values and optional error."""
     return render_template(
-        "add_expense.html",
+        template,
         categories=CATEGORIES,
         description_max=DESCRIPTION_MAX,
         values=values,
         error=error,
+        **context,
     )
 
 
@@ -364,14 +368,18 @@ def add_expense():
         return redirect(url_for("login"))
 
     if request.method == "GET":
-        return _render_expense_form({"date": date.today().isoformat()})
+        return _render_expense_form(
+            "add_expense.html", {"date": date.today().isoformat()}
+        )
 
     # Bad input re-renders the form (200, per spec) instead of abort(),
     # so the user keeps what they typed.
     clean, error = _validate_expense(request.form)
     if error:
         # Plain dict of the raw submitted strings, for sticky fields.
-        return _render_expense_form(request.form.to_dict(), error)
+        return _render_expense_form(
+            "add_expense.html", request.form.to_dict(), error
+        )
 
     insert_expense(
         user["id"],
@@ -384,14 +392,46 @@ def add_expense():
     return redirect(url_for("profile"))
 
 
-# ------------------------------------------------------------------ #
-# Stub routes — Steps 8 and 9                                         #
-# ------------------------------------------------------------------ #
-
-@app.route("/expenses/<int:id>/edit")
+@app.route("/expenses/<int:id>/edit", methods=["GET", "POST"])
 def edit_expense(id):
-    return "Edit expense — coming in Step 8"
+    user = _logged_in_user()
+    if user is None:
+        return redirect(url_for("login"))
 
+    # 404 (not 403) for other users' expenses: never reveal that an id exists.
+    expense = get_expense_by_id(id, user["id"])
+    if expense is None:
+        abort(404)
+
+    if request.method == "GET":
+        values = {**expense, "amount": f"{expense['amount']:.2f}"}
+        return _render_expense_form(
+            "edit_expense.html", values, expense_id=id
+        )
+
+    clean, error = _validate_expense(request.form)
+    if error:
+        return _render_expense_form(
+            "edit_expense.html", request.form.to_dict(), error, expense_id=id
+        )
+
+    updated = update_expense(
+        id,
+        user["id"],
+        clean["amount"],
+        clean["category"],
+        clean["date"],
+        clean["description"],
+    )
+    if not updated:  # removed between the lookup and the update
+        abort(404)
+    flash("Expense updated.", "success")
+    return redirect(url_for("profile"))
+
+
+# ------------------------------------------------------------------ #
+# Stub route — Step 9                                                 #
+# ------------------------------------------------------------------ #
 
 @app.route("/expenses/<int:id>/delete")
 def delete_expense(id):

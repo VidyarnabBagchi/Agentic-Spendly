@@ -1,4 +1,4 @@
-"""Read-only query helpers for the profile page.
+"""Read-only query helpers for the profile and expense pages.
 
 Pure data access: no Flask imports. Every helper opens its own connection
 via get_db() and closes it before returning.
@@ -40,6 +40,27 @@ def get_user_by_id(user_id):
     }
 
 
+def get_expense_by_id(expense_id, user_id):
+    """Return {id, amount, category, date, description}, or None.
+
+    None covers both "no such expense" and "belongs to another user", so
+    callers cannot tell them apart.
+    """
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT id, amount, category, date, description FROM expenses "
+            "WHERE id = ? AND user_id = ?",
+            (expense_id, user_id),
+        ).fetchone()
+    except OverflowError:
+        # The id exceeds SQLite's 64-bit integers, so no row can have it.
+        return None
+    finally:
+        conn.close()
+    return dict(row) if row is not None else None
+
+
 # ==== BEGIN SECTION: TRANSACTIONS (subagent 1) ====
 def get_recent_transactions(user_id, limit=10, start_date=None, end_date=None):
     """Return up to `limit` of the user's expenses, newest first.
@@ -47,13 +68,13 @@ def get_recent_transactions(user_id, limit=10, start_date=None, end_date=None):
     Optional inclusive start_date/end_date (validated YYYY-MM-DD or None)
     limit rows to that range.
 
-    Each item is {date, description, category, amount}; same-date rows are
-    ordered by insertion (higher id first). Returns [] if there are none.
+    Each item is {id, date, description, category, amount}; same-date rows
+    are ordered by insertion (higher id first). Returns [] if there are none.
     """
     conn = get_db()
     try:
         rows = conn.execute(
-            "SELECT date, description, category, amount FROM expenses "
+            "SELECT id, date, description, category, amount FROM expenses "
             "WHERE user_id = ?" + _DATE_RANGE_CLAUSE +
             " ORDER BY date DESC, id DESC LIMIT ?",
             (user_id, *_date_range_params(start_date, end_date), limit),
@@ -62,6 +83,7 @@ def get_recent_transactions(user_id, limit=10, start_date=None, end_date=None):
         conn.close()
     return [
         {
+            "id": row["id"],
             "date": row["date"],
             "description": row["description"],
             "category": row["category"],
