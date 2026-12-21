@@ -72,11 +72,12 @@ def test_amount_rounded_to_two_decimals(demo_user, add_expense):
 
 
 def test_none_description_preserved(demo_user, add_expense):
-    add_expense(demo_user, 9.99, "Other", "2026-06-01")
+    expense_id = add_expense(demo_user, 9.99, "Other", "2026-06-01")
 
     (txn,) = get_recent_transactions(demo_user)
 
     assert txn == {
+        "id": expense_id,
         "date": "2026-06-01",
         "description": None,
         "category": "Other",

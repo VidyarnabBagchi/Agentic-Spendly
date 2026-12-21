@@ -15,12 +15,13 @@ spendly/
 │   └── queries.py      # Read-only query helpers for pages (no Flask imports)
 ├── templates/
 │   ├── base.html       # Shared layout — all templates must extend this
+│   ├── _expense_fields.html # Partial: form fields shared by add/edit expense
 │   └── *.html          # One template per page
 ├── static/
 │   ├── css/
 │   │   ├── style.css       # Global styles
 │   │   ├── landing.css     # Landing-page-only styles
-│   │   ├── add_expense.css # Add-expense-page-only styles
+│   │   ├── add_expense.css # Add/edit-expense-page styles
 │   │   └── profile.css     # Profile-page-only styles
 │   └── js/
 │       └── main.js         # Vanilla JS only
@@ -29,7 +30,7 @@ spendly/
 
 **Where things belong:**
 - New routes → `app.py` only, no blueprints
-- DB logic → `database/db.py` (connection, schema, seed, auth writes) or `database/queries.py` (read-only page queries), never inline in routes
+- DB logic → `database/db.py` (connection, schema, seed, writes) or `database/queries.py` (read-only page queries), never inline in routes
 - New pages → new `.html` file extending `base.html`
 - Page-specific styles → new `.css` file, not inline `<style>` tags
 
@@ -105,7 +106,8 @@ pytest -s
 | `GET /analytics` | Implemented — renders `analytics.html` (coming-soon page; "Notify me" form is client-side only); redirects to `/login` if logged out |
 | `GET /expenses/add` | Implemented — renders `add_expense.html` (date defaults to today); redirects to `/login` if logged out, or clears the session and redirects if the user no longer exists |
 | `POST /expenses/add` | Implemented — validates amount (finite, > 0, rounded to 2dp), category (in `CATEGORIES`), date (YYYY-MM-DD), description (optional, ≤ 200 chars); inserts via `insert_expense()` for the session user, flashes "Expense added.", redirects to `/profile`; validation errors re-render the form (200) with values kept |
-| `GET /expenses/<id>/edit` | Stub — Step 8 |
+| `GET /expenses/<id>/edit` | Implemented — renders `edit_expense.html` pre-filled with the session user's expense; 404 if it doesn't exist or belongs to another user; redirects to `/login` if logged out, or clears the session and redirects if the user no longer exists |
+| `POST /expenses/<id>/edit` | Implemented — same access rules as GET (checked before validation) and same validation as add; updates via `update_expense()`, flashes "Expense updated.", redirects to `/profile`; validation errors re-render the form (200) with submitted values kept |
 | `GET /expenses/<id>/delete` | Stub — Step 9 |
 
 **Do not implement a stub route unless the active task explicitly targets that step.**
@@ -119,8 +121,8 @@ pytest -s
 - **Never put DB logic in route functions** — it belongs in `database/db.py`
 - **Never install new packages** mid-feature without flagging it — keep `requirements.txt` in sync
 - **Never use JS frameworks** — the frontend is intentionally vanilla
-- **`database/db.py` helpers so far:** `get_db()`, `init_db()`, `seed_db()`, `get_user_by_email()`, `create_user()`, `verify_user()`, `insert_expense()`
-- **`database/queries.py` helpers so far:** `get_user_by_id()`, `get_recent_transactions()`, `get_summary_stats()`, `get_category_breakdown()` — do not assume others exist until the step that implements them
+- **`database/db.py` helpers so far:** `get_db()`, `init_db()`, `seed_db()`, `get_user_by_email()`, `create_user()`, `verify_user()`, `insert_expense()`, `update_expense()`
+- **`database/queries.py` helpers so far:** `get_user_by_id()`, `get_expense_by_id()`, `get_recent_transactions()`, `get_summary_stats()`, `get_category_breakdown()` — do not assume others exist until the step that implements them
 - **Auth state lives in `session`** — `session["user_id"]` and `session["user_name"]` only; check `session.get("user_id")` for logged-in status
 - **FK enforcement is manual** — SQLite foreign keys are off by default; `get_db()` must run `PRAGMA foreign_keys = ON` on every connection
 - The app runs on **port 5001**, not the Flask default 5000 — don't change this
