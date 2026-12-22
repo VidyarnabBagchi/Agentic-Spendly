@@ -144,6 +144,26 @@ def update_expense(
         conn.close()
 
 
+def delete_expense(expense_id, user_id):
+    """Delete one of user_id's expenses; return True if a row was removed.
+
+    Returns False if the expense does not exist or belongs to another user.
+    """
+    conn = get_db()
+    try:
+        cur = conn.execute(
+            "DELETE FROM expenses WHERE id = ? AND user_id = ?",
+            (expense_id, user_id),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def _month_date(day):
     """Return a YYYY-MM-DD date in the current month, never in the future."""
     today = date.today()

@@ -17,6 +17,7 @@ from flask import (
 from database.db import (
     CATEGORIES,
     create_user,
+    delete_expense as db_delete_expense,
     get_user_by_email,
     init_db,
     insert_expense,
@@ -429,13 +430,21 @@ def edit_expense(id):
     return redirect(url_for("profile"))
 
 
-# ------------------------------------------------------------------ #
-# Stub route — Step 9                                                 #
-# ------------------------------------------------------------------ #
-
-@app.route("/expenses/<int:id>/delete")
+# POST only: a GET must never delete (prefetchers, crawlers, <img> tags).
+@app.route("/expenses/<int:id>/delete", methods=["POST"])
 def delete_expense(id):
-    return "Delete expense — coming in Step 9"
+    user = _logged_in_user()
+    if user is None:
+        return redirect(url_for("login"))
+
+    # 404 (not 403) for other users' expenses: never reveal that an id exists.
+    if get_expense_by_id(id, user["id"]) is None:
+        abort(404)
+
+    if not db_delete_expense(id, user["id"]):  # removed in the meantime
+        abort(404)
+    flash("Expense deleted.", "success")
+    return redirect(url_for("profile"))
 
 
 if __name__ == "__main__":
