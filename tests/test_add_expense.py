@@ -377,12 +377,12 @@ class TestNavigation:
 
 
 # ------------------------------------------------------------------ #
-# The delete route remains a stub                                     #
+# The delete route (Step 9) is POST-only                              #
 # ------------------------------------------------------------------ #
 
-class TestRemainingStubs:
-    def test_delete_route_still_stub_does_not_insert_or_500(
+class TestDeleteRouteIsPostOnly:
+    def test_get_delete_route_is_405_and_does_not_insert(
             self, logged_in, demo_user):
         resp = logged_in.get("/expenses/1/delete")
-        assert resp.status_code < 500
+        assert resp.status_code == 405
         assert _count() == 0

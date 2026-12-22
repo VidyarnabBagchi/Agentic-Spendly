@@ -14,3 +14,13 @@
         success.hidden = false;
     });
 })();
+
+// Forms marked data-confirm (e.g. "Delete" on the profile page) ask
+// before submitting; cancelling the dialog stops the submission.
+document.addEventListener("submit", function (event) {
+    var form = event.target;
+    var message = form.getAttribute && form.getAttribute("data-confirm");
+    if (message && !window.confirm(message)) {
+        event.preventDefault();
+    }
+});

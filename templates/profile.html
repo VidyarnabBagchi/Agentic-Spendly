@@ -96,7 +96,13 @@
                             <td><span class="cat-badge cat-{{ t.category|lower }}">{{ t.category }}</span></td>
                             <td class="txn-amount">₹{{ "%.2f"|format(t.amount) }}</td>
                             <td><a class="txn-action" href="{{ url_for('edit_expense', id=t.id) }}"
-                                   aria-label="Edit {{ t.description or t.category }}, {{ t.date }}">Edit</a></td>
+                                   aria-label="Edit {{ t.description or t.category }}, {{ t.date }}">Edit</a>
+                                <form class="txn-delete-form" method="POST"
+                                      action="{{ url_for('delete_expense', id=t.id) }}"
+                                      data-confirm="Delete this expense?">
+                                    <button type="submit" class="txn-action txn-action--danger"
+                                            aria-label="Delete {{ t.description or t.category }}, {{ t.date }}">Delete</button>
+                                </form></td>
                         </tr>
                         {% else %}
                         <tr>
